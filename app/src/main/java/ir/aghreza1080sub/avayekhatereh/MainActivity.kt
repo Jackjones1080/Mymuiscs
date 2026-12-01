@@ -97,7 +97,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(tabs,lp())
 
         search=EditText(this).apply {
-            hint="جست‌وجوی آهنگ، خواننده یا رادیو…"; singleLine=true; textSize=14f
+            hint="جست‌وجوی آهنگ، خواننده یا رادیو…"; setSingleLine(true); textSize=14f
             setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
             setPadding(dp(12),0,dp(12),0); background=round(Color.rgb(29,39,59),12)
             addTextChangedListener(object: android.text.TextWatcher {
