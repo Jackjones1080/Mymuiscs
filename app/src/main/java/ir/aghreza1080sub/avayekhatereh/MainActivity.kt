@@ -17,19 +17,24 @@ import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 
-data class Station(val name: String, val subtitle: String, val id: String)
+data class Station(val name: String, val subtitle: String, val streamUrl: String)
 
 class MainActivity : AppCompatActivity() {
     private var controller: MediaController? = null
     private lateinit var nowPlaying: TextView
     private lateinit var playPause: Button
 
+    // Direct HTTPS stream addresses gathered from station sites and radio directories.
+    // Stations with expiring token URLs or HTTP-only endpoints are intentionally omitted.
     private val stations = listOf(
-        Station("معین", "خاطره‌انگیز · ATLAS RADIO", "moein"),
-        Station("هایده", "خاطره‌انگیز · ATLAS RADIO", "hayedeh"),
-        Station("ابی", "خاطره‌انگیز · ATLAS RADIO", "ebi"),
-        Station("داریوش", "خاطره‌انگیز · ATLAS RADIO", "dariush"),
-        Station("گوگوش", "خاطره‌انگیز · ATLAS RADIO", "googoosh")
+        Station("رادیو ناواهنگ", "پاپ و موسیقی سنتی", "https://navairan.com/;stream.nsv"),
+        Station("رادیو سیمرغ – موسیقی و فرهنگی", "رادیو سیمرغ", "https://stream.zeno.fm/jl8n7thgcdftv"),
+        Station("رادیو سیمرغ – موسیقی اصیل ایرانی", "موسیقی ایرانی", "https://stream.zeno.fm/9svfnobkrxrvv"),
+        Station("رادیو گچساران", "موسیقی و برنامه‌های فارسی", "https://radio.gachsaran.org/gach"),
+        Station("رادیو شادی", "موسیقی فارسی", "https://streamdb6web.securenetsystems.net/cirrusencore/SHADI"),
+        Station("رادیو ملودی ایران", "موسیقی فارسی", "https://global.citrus3.com:8234/stream"),
+        Station("رادیو گُدونیا", "موسیقی فارسی", "https://stream.zeno.fm/v5kxmagseg0uv"),
+        Station("رادیو مژده", "موسیقی و گفتار فارسی", "https://ic2326.c1261.fastserv.com/rm128")
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,7 +97,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(panel, matchWrap())
 
         val section = TextView(this).apply {
-            text = "ایستگاه‌های خاطره‌انگیز"
+            text = "ایستگاه‌های رادیویی فارسی"
             textSize = 19f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
@@ -118,8 +123,8 @@ class MainActivity : AppCompatActivity() {
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val footer = TextView(this).apply {
-            text = "پخش آنلاین از ATLAS RADIO"
-            textSize = 12f
+            text = "پخش مستقیم از سرور ایستگاه‌ها · در صورت قطعی، بعداً دوباره امتحان کنید"
+            textSize = 11f
             setTextColor(Color.GRAY)
             gravity = Gravity.CENTER
             setPadding(0, dp(10), 0, 0)
@@ -147,15 +152,14 @@ class MainActivity : AppCompatActivity() {
             nowPlaying.text = "پخش‌کننده در حال آماده‌سازی است…"
             return
         }
-        val url = "https://atlasbeats.ir/radio/${station.id}.mp3"
         val metadata = MediaMetadata.Builder()
             .setTitle(station.name)
-            .setArtist("آوای خاطره · رادیوی خاطره‌انگیز")
+            .setArtist("آوای خاطره · رادیوی فارسی")
             .build()
-        player.setMediaItem(MediaItem.Builder().setUri(url).setMediaMetadata(metadata).build())
+        player.setMediaItem(MediaItem.Builder().setUri(station.streamUrl).setMediaMetadata(metadata).build())
         player.prepare()
         player.play()
-        nowPlaying.text = "در حال پخش: ${station.name}"
+        nowPlaying.text = "در حال اتصال به: ${station.name}"
         refreshPlayButton()
     }
 
