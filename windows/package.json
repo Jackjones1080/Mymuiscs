@@ -1,0 +1,41 @@
+{
+  "name": "avaye-khatereh-windows",
+  "version": "1.0.0",
+  "description": "Portable Windows desktop edition of Avaye Khatereh",
+  "main": "main.js",
+  "author": "Avaye Khatereh",
+  "license": "UNLICENSED",
+  "scripts": {
+    "dist:portable": "electron-builder --win portable --x64"
+  },
+  "devDependencies": {
+    "electron": "^35.0.0",
+    "electron-builder": "^26.0.12"
+  },
+  "build": {
+    "appId": "ir.aghreza1080sub.avayekhatereh",
+    "productName": "آوای خاطره",
+    "asar": true,
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "portable": {
+      "artifactName": "Avaye-Khatereh-Windows-Portable.exe"
+    }
+  }
+}
