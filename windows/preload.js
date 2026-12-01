@@ -1,0 +1,1 @@
+// Intentionally empty: the remote site runs without Node.js access.
