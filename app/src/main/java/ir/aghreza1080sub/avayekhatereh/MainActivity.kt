@@ -11,11 +11,11 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
-import com.google.common.util.concurrent.MoreExecutors
 
 data class Station(val name: String, val subtitle: String, val id: String)
 
@@ -139,7 +139,7 @@ class MainActivity : AppCompatActivity() {
             } catch (_: Exception) {
                 nowPlaying.text = "اتصال به پخش‌کننده ناموفق بود"
             }
-        }, MoreExecutors.directExecutor())
+        }, ContextCompat.getMainExecutor(this))
     }
 
     private fun playStation(station: Station) {
