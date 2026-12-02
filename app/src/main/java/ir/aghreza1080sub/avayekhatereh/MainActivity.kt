@@ -1,251 +1,186 @@
 package ir.aghreza1080sub.avayekhatereh
 
+import android.annotation.SuppressLint
+import android.app.DownloadManager
+import android.content.Context
+import android.content.Intent
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.os.Bundle
+import android.os.Environment
 import android.view.Gravity
 import android.view.View
-import android.widget.*
+import android.webkit.CookieManager
+import android.webkit.DownloadListener
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.content.ContextCompat
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
-import androidx.media3.session.MediaController
-import androidx.media3.session.SessionToken
-
-data class Station(val id: String, val name: String, val detail: String, val category: String) {
-    val url: String get() = "https://atlasbeats.ir/radio/$id.mp3"
-}
-data class Track(val title: String, val artist: String)
 
 class MainActivity : AppCompatActivity() {
-    private var controller: MediaController? = null
-    private lateinit var nowPlaying: TextView
-    private lateinit var playPause: Button
-    private lateinit var body: LinearLayout
-    private lateinit var search: EditText
-    private var page = "خانه"
-    private var query = ""
-    private var category = "همه"
+    private lateinit var webView: WebView
+    private lateinit var progress: ProgressBar
+    private lateinit var errorPanel: LinearLayout
 
-    private val categories = listOf("همه", "پاپ فارسی", "رپ فارسی", "موسیقی سنتی", "ریمیکس", "خاطرات و دوران طلایی", "خوانندگان خاطره‌انگیز", "انتخاب اطلس")
-    // These are the 14 stations listed on the user's radio page. Each has a permanent MP3 endpoint.
-    private val stations = listOf(
-        Station("hayedeh", "رادیو هایده", "آهنگ‌های ماندگار هایده", "خوانندگان خاطره‌انگیز"),
-        Station("moein", "رادیو معین", "ترانه‌های معین", "خوانندگان خاطره‌انگیز"),
-        Station("ebi", "رادیو ابی", "آهنگ‌های ابی", "خوانندگان خاطره‌انگیز"),
-        Station("dariush", "رادیو داریوش", "ترانه‌های داریوش", "خوانندگان خاطره‌انگیز"),
-        Station("googoosh", "رادیو گوگوش", "آهنگ‌های گوگوش", "خوانندگان خاطره‌انگیز"),
-        Station("khaterat", "خاطرات دهه ۸۰", "پاپ فارسی و خاطره‌انگیز", "خاطرات و دوران طلایی"),
-        Station("golden-era", "دوران طلایی موسیقی فارسی", "کلاسیک‌های پاپ فارسی", "خاطرات و دوران طلایی"),
-        Station("persian-hits", "گلچین آهنگ‌های فارسی", "هیت‌های فارسی", "پاپ فارسی"),
-        Station("persian-pop", "پاپ فارسی", "موسیقی پاپ جدید فارسی", "پاپ فارسی"),
-        Station("sofreh-khooneh", "موسیقی سنتی فارسی", "آواز و موسیقی سنتی ایرانی", "موسیقی سنتی"),
-        Station("atlas-pick", "انتخاب اطلس", "گزیده موسیقی اطلس", "انتخاب اطلس"),
-        Station("persian-rap", "رپ فارسی", "هیپ‌هاپ و رپ فارسی", "رپ فارسی"),
-        Station("shooti", "شوتی و لات‌بیس", "ریتم‌های شوتی و لات‌بیس", "ریمیکس"),
-        Station("remix-bazaar", "ریمیکس فارسی", "ریمیکس و نسخه‌های متفاوت", "ریمیکس")
-    )
-    private var selectedStation: Station = stations.first { it.id == "persian-pop" }
+    companion object {
+        private const val HOME_URL = "https://plays130.mymuzics.rezasubjack.ir/?station=persian-pop"
+    }
 
-    private val tracks = listOf(
-        Track("دستای تو", "داریوش"), Track("مرداب", "گوگوش"), Track("سوغاتی", "هایده"),
-        Track("اگه یه روز", "فرامرز اصلانی"), Track("گل یخ", "کوروش یغمایی"),
-        Track("پوست شیر", "ابی"), Track("جمعه", "فرهاد"), Track("بیا بنویسیم", "مهستی")
-    )
-
+    @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Color.rgb(17,24,39)
-        window.navigationBarColor = Color.rgb(11,16,32)
-        buildUi()
-        connectPlayer()
-    }
+        window.statusBarColor = Color.rgb(15, 18, 30)
+        window.navigationBarColor = Color.rgb(15, 18, 30)
 
-    private fun buildUi() {
-        val root = LinearLayout(this).apply {
+        val root = FrameLayout(this)
+        webView = WebView(this)
+        webView.setBackgroundColor(Color.WHITE)
+        webView.isVerticalScrollBarEnabled = false
+        webView.isHorizontalScrollBarEnabled = false
+
+        webView.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            loadsImagesAutomatically = true
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(false)
+            mediaPlaybackRequiresUserGesture = false
+            cacheMode = WebSettings.LOAD_DEFAULT
+            mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+            allowFileAccess = false
+            allowContentAccess = true
+            builtInZoomControls = false
+            displayZoomControls = false
+            setGeolocationEnabled(false)
+        }
+
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(webView, true)
+        }
+
+        progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        progress.isIndeterminate = false
+        progress.max = 100
+        progress.progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(205, 155, 67))
+        progress.layoutParams = FrameLayout.LayoutParams(-1, dp(3), Gravity.TOP)
+
+        errorPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16),dp(20),dp(16),dp(10))
-            setBackgroundColor(Color.rgb(11,16,32))
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-        root.addView(TextView(this).apply {
-            text="آوای خاطره"; textSize=29f; gravity=Gravity.CENTER
-            setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD
-        }, lp())
-        root.addView(TextView(this).apply {
-            text="رادیوهای زنده فارسی · پخش ۲۴ ساعته"
-            textSize=13f; gravity=Gravity.CENTER; setTextColor(Color.rgb(217,164,65))
-            setPadding(0,dp(5),0,dp(12))
-        },lp())
-
-        val playerBox = LinearLayout(this).apply {
-            orientation=LinearLayout.VERTICAL; gravity=Gravity.CENTER
-            setPadding(dp(12),dp(10),dp(12),dp(10)); background=round(Color.rgb(24,32,52),18)
-        }
-        nowPlaying=TextView(this).apply {
-            text="ایستگاه انتخاب‌شده: ${selectedStation.name}"; textSize=16f
-            gravity=Gravity.CENTER; setTextColor(Color.WHITE); typeface=Typeface.DEFAULT_BOLD
-        }
-        playerBox.addView(nowPlaying,lp())
-        playPause=Button(this).apply {
-            text="پخش رادیوی انتخاب‌شده"; isEnabled=false; isAllCaps=false
-            setOnClickListener {
-                val p = controller ?: return@setOnClickListener
-                if (p.isPlaying) p.pause()
-                else if (p.currentMediaItem == null) playStation(selectedStation)
-                else p.play()
-                refreshButton()
-            }
-        }
-        playerBox.addView(playPause)
-        root.addView(playerBox,lp())
-
-        val tabs=LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER; setPadding(0,dp(8),0,dp(6)) }
-        listOf("خانه","رادیوها","آهنگ‌ها","دسته‌ها").forEach { p ->
-            tabs.addView(Button(this).apply {
-                text=p; isAllCaps=false; textSize=12f; setTextColor(Color.WHITE)
-                background=round(if(page==p) Color.rgb(145,103,37) else Color.rgb(35,45,68),10)
-                setOnClickListener { page=p; render() }
-            },LinearLayout.LayoutParams(0,dp(44),1f).apply { marginStart=dp(2); marginEnd=dp(2) })
-        }
-        root.addView(tabs,lp())
-
-        search=EditText(this).apply {
-            hint="جست‌وجوی آهنگ، خواننده یا رادیو…"; setSingleLine(true); textSize=14f
-            setTextColor(Color.WHITE); setHintTextColor(Color.LTGRAY)
-            setPadding(dp(12),0,dp(12),0); background=round(Color.rgb(29,39,59),12)
-            addTextChangedListener(object: android.text.TextWatcher {
-                override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int) {}
-                override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int) { query=s?.toString()?.trim().orEmpty(); render() }
-                override fun afterTextChanged(s:android.text.Editable?) {}
+            gravity = Gravity.CENTER
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            setBackgroundColor(Color.rgb(15, 18, 30))
+            visibility = View.GONE
+            addView(TextView(this@MainActivity).apply {
+                text = "اتصال به سایت برقرار نشد. اینترنت را بررسی کن و دوباره تلاش کن."
+                textSize = 16f
+                gravity = Gravity.CENTER
+                setTextColor(Color.WHITE)
+            }, LinearLayout.LayoutParams(-1, -2))
+            addView(Button(this@MainActivity).apply {
+                text = "تلاش دوباره"
+                isAllCaps = false
+                setOnClickListener {
+                    errorPanel.visibility = View.GONE
+                    webView.loadUrl(HOME_URL)
+                }
             })
         }
-        root.addView(search,LinearLayout.LayoutParams(-1,dp(46)).apply { bottomMargin=dp(8) })
-        val scroll=ScrollView(this)
-        body=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
-        scroll.addView(body)
-        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        root.addView(TextView(this).apply {
-            text="پخش پس‌زمینه با کنترل اعلان و صفحه‌قفل"; textSize=11f
-            gravity=Gravity.CENTER; setTextColor(Color.GRAY); setPadding(0,dp(7),0,0)
-        },lp())
+
+        root.addView(webView, FrameLayout.LayoutParams(-1, -1))
+        root.addView(progress)
+        root.addView(errorPanel, FrameLayout.LayoutParams(-1, -1))
         setContentView(root)
-        render()
-    }
 
-    private fun render() {
-        body.removeAllViews()
-        when(page) {
-            "خانه" -> {
-                heading("به آوای خاطره خوش آمدید")
-                note("۱۴ ایستگاه زنده فارسی؛ پخش مستقیم با امکان ادامه در پس‌زمینه.")
-                action("رفتن به رادیوها","رادیوها")
-                action("دیدن فهرست آهنگ‌ها","آهنگ‌ها")
-                action("مشاهده سبک‌ها و دسته‌ها","دسته‌ها")
-                heading("رادیوی منتخب")
-                stationCard(selectedStation)
-                heading("ایستگاه‌های محبوب")
-                stations.filter { it.category=="خوانندگان خاطره‌انگیز" }.take(3).forEach { stationCard(it) }
+        webView.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                progress.progress = newProgress
+                progress.visibility = if (newProgress >= 100) View.GONE else View.VISIBLE
             }
-            "رادیوها" -> {
-                heading("۱۴ ایستگاه رادیویی")
-                note("برای شروع پخش، روی دکمه هر ایستگاه بزنید.")
-                val filtered=stations.filter { matches(it.name+" "+it.detail+" "+it.category) && (category=="همه" || it.category==category) }
-                filtered.forEach { stationCard(it) }
-                if(filtered.isEmpty()) note("ایستگاهی با این جست‌وجو یا دسته پیدا نشد.")
-            }
-            "آهنگ‌ها" -> {
-                heading("آرشیو آهنگ‌ها")
-                note("در سایت فعلی نام آهنگ‌ها دیده می‌شود، اما فایل صوتی جداگانه برای پخش در دسترس نیست. برای شنیدن موسیقی از رادیوهای زنده استفاده کنید.")
-                val filtered=tracks.filter { matches(it.title+" "+it.artist) }
-                filtered.forEach { t ->
-                    val box=card()
-                    box.addView(TextView(this).apply {
-                        text="♫  "+t.title+"\n"+t.artist+"\nفایل صوتی موجود نیست"; textSize=15f
-                        setTextColor(Color.LTGRAY); setPadding(dp(12),dp(10),dp(12),dp(10))
-                    },lp())
-                    body.addView(box,itemLp())
+        }
+
+        webView.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val uri = request.url
+                val scheme = uri.scheme?.lowercase()
+                if (scheme == "http" || scheme == "https") return false
+                return try {
+                    startActivity(Intent(Intent.ACTION_VIEW, uri))
+                    true
+                } catch (_: Exception) {
+                    Toast.makeText(this@MainActivity, "برنامه‌ای برای باز کردن این پیوند پیدا نشد", Toast.LENGTH_SHORT).show()
+                    true
                 }
-                if(filtered.isEmpty()) note("آهنگی پیدا نشد.")
             }
-            else -> {
-                heading("دسته‌بندی‌های موسیقی")
-                note("یک دسته را انتخاب کنید تا ایستگاه‌های مرتبط نمایش داده شوند.")
-                categories.forEach { c ->
-                    body.addView(Button(this).apply {
-                        text=if(category==c) "✓  "+c else c
-                        isAllCaps=false; setTextColor(Color.WHITE)
-                        background=round(if(category==c) Color.rgb(145,103,37) else Color.rgb(35,45,68),12)
-                        setOnClickListener { category=c; page="رادیوها"; render() }
-                    },itemLp())
+
+            override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+                if (request.isForMainFrame) {
+                    progress.visibility = View.GONE
+                    errorPanel.visibility = View.VISIBLE
                 }
             }
         }
-    }
 
-    private fun matches(s:String)=query.isBlank() || s.contains(query,ignoreCase=true)
-    private fun heading(s:String) { body.addView(TextView(this).apply {
-        text=s; textSize=19f; typeface=Typeface.DEFAULT_BOLD
-        setTextColor(Color.rgb(244,202,120)); setPadding(0,dp(12),0,dp(8))
-    },lp()) }
-    private fun note(s:String) { body.addView(TextView(this).apply {
-        text=s; textSize=13f; setTextColor(Color.LTGRAY); setPadding(0,dp(4),0,dp(10))
-    },lp()) }
-    private fun action(s:String,dest:String) { body.addView(Button(this).apply {
-        text=s; isAllCaps=false; setOnClickListener { page=dest; render() }
-    },itemLp()) }
-    private fun stationCard(s:Station) {
-        val box=card()
-        box.addView(TextView(this).apply {
-            text="♫  "+s.name+"\n"+s.detail; textSize=15f
-            setTextColor(Color.WHITE); setPadding(dp(10),dp(8),dp(10),dp(4))
-        },lp())
-        box.addView(Button(this).apply {
-            text=if(selectedStation.id==s.id && controller?.isPlaying==true) "در حال پخش" else "پخش این رادیو"
-            isAllCaps=false; setOnClickListener { playStation(s) }
-        })
-        body.addView(box,itemLp())
-    }
-    private fun card()=LinearLayout(this).apply {
-        orientation=LinearLayout.VERTICAL; background=round(Color.rgb(24,32,52),16)
-        setPadding(dp(7),dp(5),dp(7),dp(5))
-    }
-    private fun itemLp()=LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) }
-    private fun lp()=LinearLayout.LayoutParams(-1,-2)
-
-    private fun connectPlayer() {
-        val token=SessionToken(this,android.content.ComponentName(this,RadioPlaybackService::class.java))
-        val future=MediaController.Builder(this,token).buildAsync()
-        future.addListener({
+        webView.setDownloadListener(DownloadListener { url, userAgent, contentDisposition, mimeType, _ ->
             try {
-                controller=future.get()
-                playPause.isEnabled=true
-                refreshButton()
-                nowPlaying.text="آماده پخش: ${selectedStation.name}"
-            } catch(_:Exception) { nowPlaying.text="اتصال به پخش‌کننده ناموفق بود" }
-        },ContextCompat.getMainExecutor(this))
+                val request = DownloadManager.Request(Uri.parse(url))
+                request.setMimeType(mimeType)
+                request.addRequestHeader("User-Agent", userAgent)
+                CookieManager.getInstance().getCookie(url)?.let { request.addRequestHeader("Cookie", it) }
+                request.setTitle("دریافت فایل")
+                request.setDescription("در حال دریافت فایل از سایت")
+                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, "avaye-download")
+                (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                Toast.makeText(this, "دانلود شروع شد", Toast.LENGTH_SHORT).show()
+            } catch (_: Exception) {
+                Toast.makeText(this, "دانلود انجام نشد", Toast.LENGTH_SHORT).show()
+            }
+        })
+
+        if (savedInstanceState == null) webView.loadUrl(HOME_URL)
+        else webView.restoreState(savedInstanceState)
     }
-    private fun playStation(s:Station) {
-        val p=controller ?: run { nowPlaying.text="پخش‌کننده در حال آماده‌سازی است…"; return }
-        selectedStation=s
-        val metadata=MediaMetadata.Builder().setTitle(s.name).setArtist("آوای خاطره · رادیوی زنده").build()
-        p.setMediaItem(MediaItem.Builder().setUri(s.url).setMediaMetadata(metadata).build())
-        p.prepare()
-        p.play()
-        nowPlaying.text="در حال اتصال به: "+s.name
-        refreshButton()
-        render()
+
+    override fun onBackPressed() {
+        if (::webView.isInitialized && webView.canGoBack()) webView.goBack()
+        else super.onBackPressed()
     }
-    private fun refreshButton() {
-        playPause.text=when {
-            controller?.isPlaying==true -> "مکث پخش"
-            controller?.currentMediaItem!=null -> "ادامه پخش"
-            else -> "پخش رادیوی انتخاب‌شده"
+
+    override fun onResume() {
+        super.onResume()
+        if (::webView.isInitialized) webView.onResume()
+    }
+
+    override fun onPause() {
+        if (::webView.isInitialized) webView.onPause()
+        super.onPause()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        if (::webView.isInitialized) webView.saveState(outState)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onDestroy() {
+        if (::webView.isInitialized) {
+            webView.stopLoading()
+            webView.loadUrl("about:blank")
+            webView.removeAllViews()
+            webView.destroy()
         }
+        super.onDestroy()
     }
-    override fun onDestroy() { controller?.release(); controller=null; super.onDestroy() }
-    private fun dp(v:Int)=(v*resources.displayMetrics.density).toInt()
-    private fun round(c:Int,r:Int)=GradientDrawable().apply { setColor(c); cornerRadius=dp(r).toFloat() }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 }
