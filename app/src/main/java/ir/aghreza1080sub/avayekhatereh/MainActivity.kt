@@ -24,6 +24,11 @@ import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.concurrent.ExecutionException
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
+import java.util.concurrent.Executors
+import org.json.JSONObject
 
 class MainActivity : AppCompatActivity() {
     private val bg = Color.rgb(13, 16, 24)
@@ -42,10 +47,15 @@ class MainActivity : AppCompatActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var selectedTitle = "آماده پخش"
-    private lateinit var aiPrompt: EditText
-    private lateinit var aiCategoryContainer: LinearLayout
-    private var selectedAiCategory = "پاپ فارسی"
-    private val aiCategories = listOf("پاپ فارسی", "سنتی ایرانی", "رپ", "شاد و مجلسی", "غمگین و احساسی", "عاشقانه", "ریمیکس", "بی‌کلام", "نوستالژیک", "موسیقی کودک")
+    private lateinit var onlineSearch: EditText
+    private lateinit var onlineCategoryContainer: LinearLayout
+    private lateinit var onlineTrackContainer: LinearLayout
+    private var selectedOnlineCategory = "همه"
+    private val onlineCategories = listOf("همه", "پاپ", "سنتی", "رپ", "شاد", "غمگین", "عاشقانه", "بی‌کلام", "نوستالژیک", "AI و تجربی")
+    private val musicExecutor = Executors.newSingleThreadExecutor()
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private var onlineSearchToken = 0
+    private data class OnlineTrack(val id: String, val title: String, val artist: String, val genre: String?)
 
     private data class Station(val english: String, val title: String, val id: String)
     private data class Track(val artist: String, val title: String, val file: String)
@@ -172,60 +182,20 @@ class MainActivity : AppCompatActivity() {
         renderTracks("")
         search.addTextChangedListener(SimpleTextWatcher { renderTracks(it) })
 
-        // AI-generated music section
-        content.addView(sectionTitle("آهنگ‌های هوش مصنوعی"))
-        content.addView(label("سبک دلخواهت را انتخاب کن و ایده آهنگت را بنویس.", 12, muted, false))
-        val aiPanel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-            background = rounded(panel, Color.rgb(75, 62, 42), 16)
-        }
-        aiPanel.addView(label("دسته‌بندی موسیقی", 14, gold, true))
-        aiCategoryContainer = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutDirection = View.LAYOUT_DIRECTION_RTL
-        }
-        renderAiCategories()
-        aiPanel.addView(aiCategoryContainer)
-        aiPrompt = EditText(this).apply {
-            hint = "مثلاً: یک آهنگ عاشقانه فارسی با پیانو و صدای مردانه…"
-            textSize = 13f
-            minLines = 3
-            maxLines = 5
-            gravity = Gravity.TOP or Gravity.RIGHT
-            setTextColor(white)
-            setHintTextColor(muted)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = rounded(Color.rgb(15, 20, 32), Color.rgb(70, 76, 91), 12)
-        }
-        val promptLp = LinearLayout.LayoutParams(-1, dp(104))
-        promptLp.setMargins(0, dp(12), 0, dp(10))
-        aiPanel.addView(aiPrompt, promptLp)
-        val generateButton = Button(this).apply {
-            text = "✨  تولید آهنگ با هوش مصنوعی"
-            isAllCaps = false
-            textSize = 14f
-            setTextColor(Color.rgb(25, 23, 18))
-            background = rounded(gold, gold, 12)
-            setOnClickListener {
-                val prompt = aiPrompt.text.toString().trim()
-                if (prompt.isEmpty()) {
-                    aiPrompt.error = "ایده یا توضیح آهنگ را بنویس."
-                } else {
-                    Toast.makeText(this@MainActivity,
-                        "بخش آماده رابط کاربری است؛ برای تولید واقعی باید API امن روی سرور تنظیم شود.",
-                        Toast.LENGTH_LONG).show()
-                }
-            }
-        }
-        aiPanel.addView(generateButton, LinearLayout.LayoutParams(-1, dp(48)))
-        aiPanel.addView(label("پس از اتصال سرویس تولید موسیقی، آهنگ‌های ساخته‌شده اینجا نمایش داده و قابل پخش و ذخیره می‌شوند.", 11, muted, false).apply {
-            setPadding(0, dp(10), 0, 0)
-        })
-        val aiPanelLp = LinearLayout.LayoutParams(-1, -2)
-        aiPanelLp.setMargins(0, dp(8), 0, dp(4))
-        content.addView(aiPanel, aiPanelLp)
-
+        content.addView(sectionTitle("موسیقی آنلاین"))
+        content.addView(label("جست‌وجو و پخش آنلاین آهنگ‌ها از کاتالوگ Audius؛ بدون آپلود فایل روی هاست.", 12, muted, false))
+        onlineSearch = EditText(this).apply { hint = "نام آهنگ، خواننده یا سبک موسیقی…"; textSize = 14f; setSingleLine(true); setTextColor(white); setHintTextColor(muted); setPadding(dp(12), 0, dp(12), 0); background = rounded(Color.rgb(15, 20, 32), Color.rgb(70, 76, 91), 12) }
+        content.addView(onlineSearch, LinearLayout.LayoutParams(-1, dp(48)))
+        onlineCategoryContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+        content.addView(onlineCategoryContainer)
+        renderOnlineCategories()
+        val findButton = Button(this).apply { text = "جست‌وجوی آهنگ آنلاین"; isAllCaps = false; setTextColor(Color.rgb(25, 23, 18)); background = rounded(gold, gold, 12); setOnClickListener { searchOnlineMusic() } }
+        content.addView(findButton, LinearLayout.LayoutParams(-1, dp(46)))
+        onlineTrackContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(onlineTrackContainer)
+        content.addView(label("دسته AI و تجربی فقط جست‌وجوی مرتبط انجام می‌دهد؛ هوش مصنوعی بودن همه نتایج تضمین‌شده نیست.", 10, muted, false))
+        onlineSearch.setText("Persian")
+        searchOnlineMusic()
         val playerPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -315,6 +285,102 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    private fun renderOnlineCategories() {
+        onlineCategoryContainer.removeAllViews()
+        onlineCategories.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            pair.forEach { category ->
+                val selected = category == selectedOnlineCategory
+                val b = Button(this).apply {
+                    text = category; isAllCaps = false; textSize = 11f
+                    setTextColor(if (selected) Color.rgb(25, 23, 18) else white)
+                    background = rounded(if (selected) gold else card, if (selected) gold else Color.rgb(48, 57, 75), 10)
+                    setOnClickListener { selectedOnlineCategory = category; renderOnlineCategories(); searchOnlineMusic() }
+                }
+                row.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            if (pair.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(42), 1f))
+            onlineCategoryContainer.addView(row)
+        }
+    }
+
+    private fun searchOnlineMusic() {
+        val token = ++onlineSearchToken
+        val categoryQuery = when (selectedOnlineCategory) {
+            "پاپ" -> "pop"
+            "سنتی" -> "traditional"
+            "رپ" -> "rap"
+            "شاد" -> "happy dance"
+            "غمگین" -> "sad emotional"
+            "عاشقانه" -> "love romantic"
+            "بی‌کلام" -> "instrumental"
+            "نوستالژیک" -> "classic oldies"
+            "AI و تجربی" -> "AI generated experimental electronic"
+            else -> ""
+        }
+        val query = listOf(onlineSearch.text.toString().trim(), categoryQuery).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "trending music" }
+        onlineTrackContainer.removeAllViews()
+        onlineTrackContainer.addView(label("در حال جست‌وجوی «" + query + "»…", 12, muted, false))
+        musicExecutor.execute {
+            try {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                val url = URL("https://api.audius.co/v1/tracks/search?query=" + encoded + "&limit=20&sort_method=relevant")
+                val c = url.openConnection() as HttpURLConnection
+                c.requestMethod = "GET"; c.connectTimeout = 12000; c.readTimeout = 15000
+                c.setRequestProperty("Accept", "application/json")
+                val body = try { c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } } finally { c.disconnect() }
+                val data = JSONObject(body).optJSONArray("data")
+                val results = mutableListOf<OnlineTrack>()
+                if (data != null) for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val id = item.optString("id")
+                    if (id.isBlank() || id == "null") continue
+                    val user = item.optJSONObject("user")
+                    val genre = item.optString("genre").takeIf { it.isNotBlank() && it != "null" }
+                    results.add(OnlineTrack(id, item.optString("title", "بدون عنوان"), user?.optString("name", "هنرمند ناشناس") ?: "هنرمند ناشناس", genre))
+                }
+                mainHandler.post { if (!isFinishing && token == onlineSearchToken) renderOnlineResults(results) }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    if (!isFinishing && token == onlineSearchToken) {
+                        onlineTrackContainer.removeAllViews()
+                        onlineTrackContainer.addView(label("جست‌وجو انجام نشد؛ اینترنت یا دسترسی API را بررسی کن.", 12, muted, false))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderOnlineResults(results: List<OnlineTrack>) {
+        onlineTrackContainer.removeAllViews()
+        if (results.isEmpty()) {
+            onlineTrackContainer.addView(label("برای این جست‌وجو آهنگی پیدا نشد؛ عبارت دیگری امتحان کن.", 12, muted, false))
+            return
+        }
+        onlineTrackContainer.addView(label(results.size.toString() + " نتیجه از Audius", 11, gold, true))
+        results.forEach { track ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL; setPadding(dp(10), dp(8), dp(8), dp(8))
+                background = rounded(card, Color.rgb(42, 51, 68), 12)
+            }
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            info.addView(label(track.title, 13, white, true))
+            info.addView(label(track.artist + (track.genre?.let { " · " + it } ?: ""), 10, muted, false))
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            val play = Button(this).apply {
+                text = "▶ پخش"; isAllCaps = false; textSize = 11f; setTextColor(gold)
+                background = rounded(Color.rgb(43, 38, 29), gold, 10)
+                setOnClickListener {
+                    startMedia("https://api.audius.co/v1/tracks/" + track.id + "/stream", track.artist + " – " + track.title, "پخش آنلاین از Audius")
+                }
+            }
+            row.addView(play, LinearLayout.LayoutParams(-2, dp(40)))
+            onlineTrackContainer.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(3), 0, dp(3)) })
+        }
+    }
+
     private fun connectPlaybackService() {
         val token = SessionToken(this, android.content.ComponentName(this, RadioPlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync()
@@ -388,6 +454,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
+        musicExecutor.shutdownNow()
         controller = null
         controllerFuture = null
         super.onDestroy()
