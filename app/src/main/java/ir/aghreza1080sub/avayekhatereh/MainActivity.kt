@@ -42,6 +42,10 @@ class MainActivity : AppCompatActivity() {
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
     private var selectedTitle = "آماده پخش"
+    private lateinit var aiPrompt: EditText
+    private lateinit var aiCategoryContainer: LinearLayout
+    private var selectedAiCategory = "پاپ فارسی"
+    private val aiCategories = listOf("پاپ فارسی", "سنتی ایرانی", "رپ", "شاد و مجلسی", "غمگین و احساسی", "عاشقانه", "ریمیکس", "بی‌کلام", "نوستالژیک", "موسیقی کودک")
 
     private data class Station(val english: String, val title: String, val id: String)
     private data class Track(val artist: String, val title: String, val file: String)
@@ -168,6 +172,60 @@ class MainActivity : AppCompatActivity() {
         renderTracks("")
         search.addTextChangedListener(SimpleTextWatcher { renderTracks(it) })
 
+        // AI-generated music section
+        content.addView(sectionTitle("آهنگ‌های هوش مصنوعی"))
+        content.addView(label("سبک دلخواهت را انتخاب کن و ایده آهنگت را بنویس.", 12, muted, false))
+        val aiPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(14), dp(14), dp(14))
+            background = rounded(panel, Color.rgb(75, 62, 42), 16)
+        }
+        aiPanel.addView(label("دسته‌بندی موسیقی", 14, gold, true))
+        aiCategoryContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutDirection = View.LAYOUT_DIRECTION_RTL
+        }
+        renderAiCategories()
+        aiPanel.addView(aiCategoryContainer)
+        aiPrompt = EditText(this).apply {
+            hint = "مثلاً: یک آهنگ عاشقانه فارسی با پیانو و صدای مردانه…"
+            textSize = 13f
+            minLines = 3
+            maxLines = 5
+            gravity = Gravity.TOP or Gravity.RIGHT
+            setTextColor(white)
+            setHintTextColor(muted)
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(Color.rgb(15, 20, 32), Color.rgb(70, 76, 91), 12)
+        }
+        val promptLp = LinearLayout.LayoutParams(-1, dp(104))
+        promptLp.setMargins(0, dp(12), 0, dp(10))
+        aiPanel.addView(aiPrompt, promptLp)
+        val generateButton = Button(this).apply {
+            text = "✨  تولید آهنگ با هوش مصنوعی"
+            isAllCaps = false
+            textSize = 14f
+            setTextColor(Color.rgb(25, 23, 18))
+            background = rounded(gold, gold, 12)
+            setOnClickListener {
+                val prompt = aiPrompt.text.toString().trim()
+                if (prompt.isEmpty()) {
+                    aiPrompt.error = "ایده یا توضیح آهنگ را بنویس."
+                } else {
+                    Toast.makeText(this@MainActivity,
+                        "بخش آماده رابط کاربری است؛ برای تولید واقعی باید API امن روی سرور تنظیم شود.",
+                        Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+        aiPanel.addView(generateButton, LinearLayout.LayoutParams(-1, dp(48)))
+        aiPanel.addView(label("پس از اتصال سرویس تولید موسیقی، آهنگ‌های ساخته‌شده اینجا نمایش داده و قابل پخش و ذخیره می‌شوند.", 11, muted, false).apply {
+            setPadding(0, dp(10), 0, 0)
+        })
+        val aiPanelLp = LinearLayout.LayoutParams(-1, -2)
+        aiPanelLp.setMargins(0, dp(8), 0, dp(4))
+        content.addView(aiPanel, aiPanelLp)
+
         val playerPanel = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -220,6 +278,41 @@ class MainActivity : AppCompatActivity() {
             trackContainer.addView(row, lp)
         }
         if (filtered.isEmpty()) trackContainer.addView(label("موردی پیدا نشد.", 13, muted, false))
+    }
+
+    private fun renderAiCategories() {
+        aiCategoryContainer.removeAllViews()
+        aiCategories.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL
+            }
+            pair.forEach { category ->
+                val selected = category == selectedAiCategory
+                val button = Button(this).apply {
+                    text = category
+                    isAllCaps = false
+                    textSize = 11f
+                    setTextColor(if (selected) Color.rgb(25, 23, 18) else white)
+                    background = rounded(
+                        if (selected) gold else card,
+                        if (selected) gold else Color.rgb(48, 57, 75),
+                        12
+                    )
+                    setPadding(dp(3), dp(4), dp(3), dp(4))
+                    minHeight = dp(42)
+                    setOnClickListener {
+                        selectedAiCategory = category
+                        renderAiCategories()
+                    }
+                }
+                val lp = LinearLayout.LayoutParams(0, dp(44), 1f)
+                lp.setMargins(dp(3), dp(3), dp(3), dp(3))
+                row.addView(button, lp)
+            }
+            if (pair.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(44), 1f))
+            aiCategoryContainer.addView(row)
+        }
     }
 
     private fun connectPlaybackService() {
