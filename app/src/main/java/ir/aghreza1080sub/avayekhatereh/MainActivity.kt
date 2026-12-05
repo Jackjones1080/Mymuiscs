@@ -250,42 +250,6 @@ class MainActivity : AppCompatActivity() {
         if (filtered.isEmpty()) trackContainer.addView(label("موردی پیدا نشد.", 13, muted, false))
     }
 
-    private fun renderAiCategories() {
-        aiCategoryContainer.removeAllViews()
-        aiCategories.chunked(2).forEach { pair ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                layoutDirection = View.LAYOUT_DIRECTION_RTL
-            }
-            pair.forEach { category ->
-                val selected = category == selectedAiCategory
-                val button = Button(this).apply {
-                    text = category
-                    isAllCaps = false
-                    textSize = 11f
-                    setTextColor(if (selected) Color.rgb(25, 23, 18) else white)
-                    background = rounded(
-                        if (selected) gold else card,
-                        if (selected) gold else Color.rgb(48, 57, 75),
-                        12
-                    )
-                    setPadding(dp(3), dp(4), dp(3), dp(4))
-                    minHeight = dp(42)
-                    setOnClickListener {
-                        selectedAiCategory = category
-                        renderAiCategories()
-                    }
-                }
-                val lp = LinearLayout.LayoutParams(0, dp(44), 1f)
-                lp.setMargins(dp(3), dp(3), dp(3), dp(3))
-                row.addView(button, lp)
-            }
-            if (pair.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(44), 1f))
-            aiCategoryContainer.addView(row)
-        }
-    }
-
-
     private fun renderOnlineCategories() {
         onlineCategoryContainer.removeAllViews()
         onlineCategories.chunked(2).forEach { pair ->
