@@ -285,6 +285,102 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+
+    private fun renderOnlineCategories() {
+        onlineCategoryContainer.removeAllViews()
+        onlineCategories.chunked(2).forEach { pair ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            pair.forEach { category ->
+                val selected = category == selectedOnlineCategory
+                val b = Button(this).apply {
+                    text = category; isAllCaps = false; textSize = 11f
+                    setTextColor(if (selected) Color.rgb(25, 23, 18) else white)
+                    background = rounded(if (selected) gold else card, if (selected) gold else Color.rgb(48, 57, 75), 10)
+                    setOnClickListener { selectedOnlineCategory = category; renderOnlineCategories(); searchOnlineMusic() }
+                }
+                row.addView(b, LinearLayout.LayoutParams(0, dp(42), 1f).apply { setMargins(dp(3), dp(3), dp(3), dp(3)) })
+            }
+            if (pair.size == 1) row.addView(View(this), LinearLayout.LayoutParams(0, dp(42), 1f))
+            onlineCategoryContainer.addView(row)
+        }
+    }
+
+    private fun searchOnlineMusic() {
+        val token = ++onlineSearchToken
+        val categoryQuery = when (selectedOnlineCategory) {
+            "پاپ" -> "pop"
+            "سنتی" -> "traditional"
+            "رپ" -> "rap"
+            "شاد" -> "happy dance"
+            "غمگین" -> "sad emotional"
+            "عاشقانه" -> "love romantic"
+            "بی‌کلام" -> "instrumental"
+            "نوستالژیک" -> "classic oldies"
+            "AI و تجربی" -> "AI generated experimental electronic"
+            else -> ""
+        }
+        val query = listOf(onlineSearch.text.toString().trim(), categoryQuery).filter { it.isNotBlank() }.joinToString(" ").ifBlank { "trending music" }
+        onlineTrackContainer.removeAllViews()
+        onlineTrackContainer.addView(label("در حال جست‌وجوی «" + query + "»…", 12, muted, false))
+        musicExecutor.execute {
+            try {
+                val encoded = URLEncoder.encode(query, "UTF-8")
+                val url = URL("https://api.audius.co/v1/tracks/search?query=" + encoded + "&limit=20&sort_method=relevant")
+                val c = url.openConnection() as HttpURLConnection
+                c.requestMethod = "GET"; c.connectTimeout = 12000; c.readTimeout = 15000
+                c.setRequestProperty("Accept", "application/json")
+                val body = try { c.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() } } finally { c.disconnect() }
+                val data = JSONObject(body).optJSONArray("data")
+                val results = mutableListOf<OnlineTrack>()
+                if (data != null) for (i in 0 until data.length()) {
+                    val item = data.optJSONObject(i) ?: continue
+                    val id = item.optString("id")
+                    if (id.isBlank() || id == "null") continue
+                    val user = item.optJSONObject("user")
+                    val genre = item.optString("genre").takeIf { it.isNotBlank() && it != "null" }
+                    results.add(OnlineTrack(id, item.optString("title", "بدون عنوان"), user?.optString("name", "هنرمند ناشناس") ?: "هنرمند ناشناس", genre))
+                }
+                mainHandler.post { if (!isFinishing && token == onlineSearchToken) renderOnlineResults(results) }
+            } catch (e: Exception) {
+                mainHandler.post {
+                    if (!isFinishing && token == onlineSearchToken) {
+                        onlineTrackContainer.removeAllViews()
+                        onlineTrackContainer.addView(label("جست‌وجو انجام نشد؛ اینترنت یا دسترسی API را بررسی کن.", 12, muted, false))
+                    }
+                }
+            }
+        }
+    }
+
+    private fun renderOnlineResults(results: List<OnlineTrack>) {
+        onlineTrackContainer.removeAllViews()
+        if (results.isEmpty()) {
+            onlineTrackContainer.addView(label("برای این جست‌وجو آهنگی پیدا نشد؛ عبارت دیگری امتحان کن.", 12, muted, false))
+            return
+        }
+        onlineTrackContainer.addView(label(results.size.toString() + " نتیجه از Audius", 11, gold, true))
+        results.forEach { track ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                layoutDirection = View.LAYOUT_DIRECTION_RTL; setPadding(dp(10), dp(8), dp(8), dp(8))
+                background = rounded(card, Color.rgb(42, 51, 68), 12)
+            }
+            val info = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutDirection = View.LAYOUT_DIRECTION_RTL }
+            info.addView(label(track.title, 13, white, true))
+            info.addView(label(track.artist + (track.genre?.let { " · " + it } ?: ""), 10, muted, false))
+            row.addView(info, LinearLayout.LayoutParams(0, -2, 1f))
+            val play = Button(this).apply {
+                text = "▶ پخش"; isAllCaps = false; textSize = 11f; setTextColor(gold)
+                background = rounded(Color.rgb(43, 38, 29), gold, 10)
+                setOnClickListener {
+                    startMedia("https://api.audius.co/v1/tracks/" + track.id + "/stream", track.artist + " – " + track.title, "پخش آنلاین از Audius")
+                }
+            }
+            row.addView(play, LinearLayout.LayoutParams(-2, dp(40)))
+            onlineTrackContainer.addView(row, LinearLayout.LayoutParams(-1, -2).apply { setMargins(0, dp(3), 0, dp(3)) })
+        }
+    }
+
     private fun connectPlaybackService() {
         val token = SessionToken(this, android.content.ComponentName(this, RadioPlaybackService::class.java))
         controllerFuture = MediaController.Builder(this, token).buildAsync()
@@ -358,6 +454,7 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         controllerFuture?.let { MediaController.releaseFuture(it) }
+        musicExecutor.shutdownNow()
         controller = null
         controllerFuture = null
         super.onDestroy()
